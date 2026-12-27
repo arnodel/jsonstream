@@ -67,8 +67,11 @@ type cacheEntry struct {
 
 // maxCacheSize is the number of patterns the cache can hold.  A query rarely
 // uses more than a few, but they can come from the document, as in
-// $[?match(@.a, @.pattern)], so there can be any number of them.
-const maxCacheSize = 64
+// $[?match(@.a, @.pattern)], so there can be any number of them.  A query
+// cycling through more patterns than this compiles one for nearly every node,
+// which makes it about 4 times slower, so the limit is generous: a pattern
+// typically takes a few KB.
+const maxCacheSize = 1024
 
 // Compiled patterns are cached because the generic function path compiles
 // the pattern for every node.  Failures are cached too, so an invalid pattern
