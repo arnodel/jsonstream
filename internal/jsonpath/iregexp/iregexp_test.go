@@ -1,6 +1,8 @@
 package iregexp
 
 import (
+	"fmt"
+	"sync"
 	"testing"
 )
 
@@ -61,4 +63,46 @@ func TestIRegexpString(t *testing.T) {
 			}
 		})
 	}
+}
+
+// The cache lives as long as the process, so it must not keep every pattern it
+// has ever seen.
+func TestCacheIsBounded(t *testing.T) {
+	for i := range 10 * maxCacheSize {
+		ptn := fmt.Sprintf("a%d", i)
+		re, err := Compile(ptn)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !re.MatchString("x" + ptn) {
+			t.Fatalf("%q does not match itself", ptn)
+		}
+		if len(cache) > maxCacheSize {
+			t.Fatalf("%d patterns in the cache after compiling %d, want at most %d", len(cache), i+1, maxCacheSize)
+		}
+	}
+}
+
+// Queries running concurrently share the cache.  Without the lock the runtime
+// stops the process with "concurrent map read and map write".
+func TestCompileConcurrently(t *testing.T) {
+	var wg sync.WaitGroup
+	for g := range 8 {
+		wg.Go(func() {
+			for i := range 2000 {
+				// Some patterns are shared between goroutines, some are not.
+				ptn := fmt.Sprintf("a%d", i+g%2)
+				re, err := CompileAnchored(ptn)
+				if err != nil {
+					t.Error(err)
+					return
+				}
+				if !re.MatchString(ptn) || re.MatchString("x"+ptn) {
+					t.Errorf("wrong match for %q", ptn)
+					return
+				}
+			}
+		})
+	}
+	wg.Wait()
 }
