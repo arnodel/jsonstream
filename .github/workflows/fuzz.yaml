@@ -12,6 +12,12 @@
 # directory holding it is uploaded as an artifact, ready to be committed as a
 # regression test alongside the fix.
 #
+# Each process is limited in memory, so that running out of it is a failure like
+# any other.  Otherwise it takes the whole runner down, and with it the log, the
+# failing input and the corpus.  The input reported is the one that was running
+# when the limit was reached: if replaying it alone is harmless, look for
+# something that accumulates from one input to the next.
+#
 # Note that GitHub disables scheduled workflows on repositories with no commits
 # for 60 days; a manual run from the Actions tab re-enables it.
 name: Fuzz
@@ -56,11 +62,14 @@ jobs:
           restore-keys: fuzz-corpus-${{ matrix.target.name }}-
 
       - name: Fuzz
-        run: >-
-          go test -run='^$'
-          -fuzz='^${{ matrix.target.name }}$'
-          -fuzztime=${{ inputs.fuzztime || '10m' }}
-          ${{ matrix.target.pkg }}
+        # The limit is on address space, in KiB: 4 GiB leaves a Go process about
+        # 2.5 GiB of heap.  The runner has 16 GiB and 4 CPUs, so 4 workers.
+        run: |
+          ulimit -v 4194304
+          go test -run='^$' \
+            -fuzz='^${{ matrix.target.name }}$' \
+            -fuzztime=${{ inputs.fuzztime || '10m' }} \
+            ${{ matrix.target.pkg }}
 
       - name: Save the corpus for the next run
         if: always()
